@@ -39,15 +39,33 @@ FAMILIES=(4 4 4 6 6 6)
 TRACE_OUTPUTS=()
 TRACE_CODES=()
 
-# 先完成六次探测，再集中排版；不写日志文件
+# 逐项执行探测：进度实时显示，原始结果暂存后统一排版；不写日志文件
 for i in "${!TARGETS[@]}"; do
-    if [[ "${FAMILIES[$i]}" == "6" ]]; then
+    progress=$((i + 1))
+    total="${#TARGETS[@]}"
+    fam="${FAMILIES[$i]}"
+
+    printf '\n[%d/%d] 正在检测：%s（IPv%s）\n' \
+        "$progress" "$total" "${LABELS[$i]}" "$fam"
+    printf '       目标地址：%s\n' "${TARGETS[$i]}"
+    printf '       请稍候，NextTrace 正在探测路由...\n'
+    
+    if [[ "$fam" == "6" ]]; then
         TRACE_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -6 "${TARGETS[$i]}" 2>&1)
     else
         TRACE_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -4 "${TARGETS[$i]}" 2>&1)
     fi
     TRACE_CODES[$i]=$?
+
+    if [[ "${TRACE_CODES[$i]}" -eq 0 ]]; then
+        printf '[%d/%d] 完成：%s\n' "$progress" "$total" "${LABELS[$i]}"
+    else
+        printf '[%d/%d] 结束但有异常（退出代码 %s）：%s，继续下一项。\n' \
+            "$progress" "$total" "${TRACE_CODES[$i]}" "${LABELS[$i]}"
+    fi
 done
+
+printf '\n[INFO] 六项探测已全部结束，正在整理线路汇总和详细路由...\n'
 
 # 从真实响应的路由跳点识别线路类型，保持首次出现顺序
 classify_route() {
