@@ -362,6 +362,7 @@ for i in 0 1 2; do
     fi
 done
 
+printf '\n%s\n' '------------------------------- 去程 IPv6 -------------------------------'
 if [[ "$OUTBOUND6_COUNT" -eq 3 ]]; then
     for i in 0 1 2; do
         tags=$(classify_route "${OUT6_OUTPUTS[$i]}")
@@ -377,6 +378,9 @@ fi
 
 printf '\n'
 for i in 0 1 2 3 4 5; do
+    if [[ "$i" -eq 3 ]]; then
+        printf '\n%s\n' '------------------------------- 回程 IPv6 -------------------------------'
+    fi
     tags=$(classify_route "${RETURN_OUTPUTS[$i]}")
     printf '回程%-18s %-40s ' "${LABELS[$i]}" "${RESOLVED_TARGETS[$i]:-${TARGETS[$i]}}"
     print_tags "$tags"
