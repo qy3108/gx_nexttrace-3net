@@ -46,19 +46,19 @@
 默认使用 VPS TCP 443 作为去程目标端口：
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/qy3108/gx_nexttrace-3net/main/nexttrace-3net.sh)
+curl -fL --retry 3 --retry-delay 2 -o /tmp/nexttrace-3net.sh 'https://raw.githubusercontent.com/qy3108/gx_nexttrace-3net/main/nexttrace-3net.sh?v=20261227r2' && bash /tmp/nexttrace-3net.sh
 ```
 
 若 VPS 实际对公网开放的不是 443，例如开放的是 10085，可这样运行：
 
 ```bash
-VPS_TCP_PORT=10085 bash <(curl -fsSL https://raw.githubusercontent.com/qy3108/gx_nexttrace-3net/main/nexttrace-3net.sh)
+VPS_TCP_PORT=10085 curl -fL --retry 3 --retry-delay 2 -o /tmp/nexttrace-3net.sh 'https://raw.githubusercontent.com/qy3108/gx_nexttrace-3net/main/nexttrace-3net.sh?v=20261227r2' && bash /tmp/nexttrace-3net.sh
 ```
 
 也可保存到本地后运行：
 
 ```bash
-curl -fsSL -o /root/nexttrace-3net.sh https://raw.githubusercontent.com/qy3108/gx_nexttrace-3net/main/nexttrace-3net.sh
+curl -fL --retry 3 --retry-delay 2 -o /root/nexttrace-3net.sh 'https://raw.githubusercontent.com/qy3108/gx_nexttrace-3net/main/nexttrace-3net.sh?v=20261227r2'
 chmod +x /root/nexttrace-3net.sh
 VPS_TCP_PORT=10085 bash /root/nexttrace-3net.sh
 ```
