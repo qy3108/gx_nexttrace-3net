@@ -1,52 +1,54 @@
 # gx_nexttrace-3net
 
-广西三网 IPv4 / IPv6 **双程路由检测脚本**。
+广西三网 IPv4 / IPv6 **双程 TCP SYN 路由检测脚本**。
 
 ## 检测方向
 
-1. **去程：运营商探测点 -> VPS**
+1. **去程：Globalping 三网 ASN 探测点 -> VPS**
    - 电信 Globalping `AS4134` -> VPS
    - 移动 Globalping `AS9808` -> VPS
    - 联通 Globalping `AS4837` -> VPS
    - VPS 有公网 IPv6 时，另外检测三网 IPv6 去程。
-2. **回程：VPS -> 广西南宁三网探针**
+   - 使用 NextTrace TCP SYN 模式，目标端口默认为 VPS 的 TCP 443。
+2. **回程：VPS -> 广西 Zstatic 三网探针**
    - 电信、移动、联通分别测试 IPv4 和 IPv6，共 6 项。
-   - 首选 FindPing 南宁三网探针域名，脚本运行时解析为数值 IP。
-   - 如果对应域名解析失败，电信/联通/移动 IPv4 及电信/联通 IPv6 会回退到公开列出的广西运营商 DNS 地址；广西移动 IPv6 暂无已核实的静态 DNS 回退地址。
+   - 所有探针均使用 TCP SYN，目标端口为 TCP 80。
+   - 目标是广西省级探针，不保证精确到南宁市。
 
-去程的 Globalping ASN 探测点不保证位于南宁或广西，也不代表用户家庭宽带的真实接入路径。报告会显示探测点信息（若 NextTrace 返回该信息）。
+去程的 Globalping ASN 探测点不保证位于南宁或广西，也不代表用户家庭宽带的真实接入路径。
 
-## 南宁回程探针
+## 广西回程探针
 
-FindPing 三网探针目录列出广西南宁的电信、联通、移动测试节点，并提供 IPv4/IPv6 探针筛选；节点用于 NextTrace/MTR 等路由探测。脚本采用对应探针域名：
+地址来自 NodeSeek 收录的全国三网 TCP-Ping IPv4 / IPv6 地址列表，并可在 Zstatic 节点目录中查询。
 
-| 运营商 | IPv4 探针域名 | IPv6 探针域名 |
+| 运营商 | IPv4 探针 | IPv6 探针 |
 |---|---|---|
-| 电信 | `cn-gx-ct-v4.ip.findping.net` | `cn-gx-ct-v6.ip.findping.net` |
-| 联通 | `cn-gx-cu-v4.ip.findping.net` | `cn-gx-cu-v6.ip.findping.net` |
-| 移动 | `cn-gx-cm-v4.ip.findping.net` | `cn-gx-cm-v6.ip.findping.net` |
+| 电信 | `gx-ct-v4.ip.zstaticcdn.com:80` | `gx-ct-v6.ip.zstaticcdn.com:80` |
+| 移动 | `gx-cm-v4.ip.zstaticcdn.com:80` | `gx-cm-v6.ip.zstaticcdn.com:80` |
+| 联通 | `gx-cu-v4.ip.zstaticcdn.com:80` | `gx-cu-v6.ip.zstaticcdn.com:80` |
 
-若探针域名无法解析，已公开列出的广西 DNS 回退地址如下：
-
-| 运营商 | IPv4 DNS | IPv6 DNS |
-|---|---|---|
-| 电信 | `202.103.224.68` | `240e:9:0:100:202:103:224:68` |
-| 联通 | `221.7.136.68` | `2408:8001:4000:9000:221:7:128:68` |
-| 移动 | `211.138.245.180` | 暂无已核实的公开广西 IPv6 DNS 地址 |
-
-DNS 地址是备用目标，并不等同于宽带用户的默认网关或家用线路。运营商 DNS 可能限制 ICMP/Traceroute，无法响应终点探测不代表整条线路不通。
+脚本运行时按地址族解析域名，解析失败时该项标记为失败并继续后续测试；不会用未经核实的 DNS IP 替代目标。
 
 ## 环境要求
 
 - Linux VPS，使用 Bash。
 - 安装 NextTrace Full 版本，并确保 `nexttrace --help` 中有 `--from` 参数。
 - 去程 IPv4 需要 VPS 有可用公网 IPv4；去程 IPv6 需要 VPS 有可用公网 IPv6。
+- 去程 TCP 目标端口必须是 VPS 对公网开放、能对 TCP SYN 作出响应的监听端口。
 - 常见系统命令：`curl`、`getent`、`awk`、`grep`、`sed`、`tr`。
 
 ## 一键运行
 
+默认使用 VPS TCP 443 作为去程目标端口：
+
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/qy3108/gx_nexttrace-3net/main/nexttrace-3net.sh)
+```
+
+若 VPS 实际对公网开放的不是 443，例如开放的是 10085，可这样运行：
+
+```bash
+VPS_TCP_PORT=10085 bash <(curl -fsSL https://raw.githubusercontent.com/qy3108/gx_nexttrace-3net/main/nexttrace-3net.sh)
 ```
 
 也可保存到本地后运行：
@@ -54,8 +56,10 @@ bash <(curl -fsSL https://raw.githubusercontent.com/qy3108/gx_nexttrace-3net/mai
 ```bash
 curl -fsSL -o /root/nexttrace-3net.sh https://raw.githubusercontent.com/qy3108/gx_nexttrace-3net/main/nexttrace-3net.sh
 chmod +x /root/nexttrace-3net.sh
-bash /root/nexttrace-3net.sh
+VPS_TCP_PORT=10085 bash /root/nexttrace-3net.sh
 ```
+
+请将示例中的 `10085` 替换成当前这台 VPS 实际对公网开放的 TCP 端口。
 
 ## 输出说明
 
@@ -70,8 +74,8 @@ bash /root/nexttrace-3net.sh
 ## 自定义
 
 - 修改 `OUT_ASNS` 可更改 Globalping 去程使用的 ASN。
-- 修改 `LABELS`、`TARGETS`、`FAMILIES` 和 `TARGET_FALLBACKS` 可更改回程目标。
-- 目标域名由脚本通过 VPS 的 DNS 解析器动态解析，服务方调整探针 IP 后无需手动更新数字地址。
+- 修改 `LABELS`、`TARGETS`、`FAMILIES` 可更改回程目标。
+- 修改环境变量 `VPS_TCP_PORT` 可更改去程测试 VPS 的 TCP 端口；回程探针端口按来源固定为 TCP 80。
 
 ## License
 
