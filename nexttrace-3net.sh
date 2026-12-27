@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # gx_nexttrace-3net：广西三网 IPv4 / IPv6 双程路由检测
-# 去程：Globalping 的三网 ASN 探测点 -> VPS
-# 回程：VPS -> 用户指定的广西 IPv4 / IPv6 目标
+# 去程：Globalping 的三网 ASN 探测点 -> VPS（TCP SYN）
+# 回程：VPS -> 广西 Zstatic 三网 IPv4 / IPv6 探针（TCP SYN/80）
 # 不生成日志文件，检测过程显示实时进度。
 
 export PATH="$HOME/.local/bin:$PATH"
@@ -34,6 +34,14 @@ if [[ ! "$VPS_IPV4" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
     VPS_IPV4=""
 fi
 
+# 去程 TCP SYN 目标端口：必须是本 VPS 对外可访问的 TCP 监听端口。
+# 默认 443；可通过 VPS_TCP_PORT=实际端口 覆盖。
+VPS_TCP_PORT="${VPS_TCP_PORT:-443}"
+if ! [[ "$VPS_TCP_PORT" =~ ^[0-9]{1,5}$ ]] || (( VPS_TCP_PORT < 1 || VPS_TCP_PORT > 65535 )); then
+    echo "[ERROR] VPS_TCP_PORT 必须是 1-65535 之间的端口号。"
+    exit 1
+fi
+
 # ---------- 去程 ASN 探测点 ----------
 OUT_NAMES=("电信" "移动" "联通")
 OUT_ASNS=("AS4134" "AS9808" "AS4837")
@@ -42,50 +50,39 @@ OUT4_CODES=()
 OUT6_OUTPUTS=()
 OUT6_CODES=()
 
-# ---------- 回程目标 ----------
+# ---------- 回程目标：广西省级三网 Zstatic TCP-Ping 探针 ----------
+# 地址来源：NodeSeek 收录的全国三网 TCP-Ping IPv4 / IPv6 地址。
+# 这里是广西省级探针，不承诺精确到南宁市。
 LABELS=(
-    "广西南宁电信v4"
-    "广西南宁移动v4"
-    "广西南宁联通v4"
-    "广西南宁移动v6"
-    "广西南宁联通v6"
-    "广西南宁电信v6"
+    "广西电信v4"
+    "广西移动v4"
+    "广西联通v4"
+    "广西电信v6"
+    "广西移动v6"
+    "广西联通v6"
 )
-# FindPing 南宁三网探针域名：运行时解析实际 IP，探针地址可由服务方维护更新。
 TARGETS=(
-    "cn-gx-ct-v4.ip.findping.net"
-    "cn-gx-cm-v4.ip.findping.net"
-    "cn-gx-cu-v4.ip.findping.net"
-    "cn-gx-cm-v6.ip.findping.net"
-    "cn-gx-cu-v6.ip.findping.net"
-    "cn-gx-ct-v6.ip.findping.net"
+    "gx-ct-v4.ip.zstaticcdn.com"
+    "gx-cm-v4.ip.zstaticcdn.com"
+    "gx-cu-v4.ip.zstaticcdn.com"
+    "gx-ct-v6.ip.zstaticcdn.com"
+    "gx-cm-v6.ip.zstaticcdn.com"
+    "gx-cu-v6.ip.zstaticcdn.com"
 )
 FAMILIES=(4 4 4 6 6 6)
-# 域名解析失败时，回退至公开列出的广西运营商 DNS；移动 IPv6 暂无已核实的静态 DNS 地址。
-TARGET_FALLBACKS=(
-    "202.103.224.68"
-    "211.138.245.180"
-    "221.7.136.68"
-    ""
-    "2408:8001:4000:9000:221:7:128:68"
-    "240e:9:0:100:202:103:224:68"
-)
+TARGET_PORT=80
 RESOLVED_TARGETS=()
 RETURN_OUTPUTS=()
 RETURN_CODES=()
 
 resolve_target() {
-    local host="$1" family="$2" fallback="$3" resolved=""
+    local host="$1" family="$2" resolved=""
     if command -v getent >/dev/null 2>&1; then
         if [[ "$family" == "6" ]]; then
             resolved=$(getent ahostsv6 "$host" 2>/dev/null | awk 'NR==1 {print $1; exit}')
         else
             resolved=$(getent ahostsv4 "$host" 2>/dev/null | awk 'NR==1 {print $1; exit}')
         fi
-    fi
-    if [[ -z "$resolved" && -n "$fallback" ]]; then
-        resolved="$fallback"
-        printf '[DNS回退] %s 解析失败，使用广西运营商 DNS 地址 %s\n' "$host" "$resolved" >&2
     fi
     printf '%s' "$resolved"
 }
@@ -112,6 +109,8 @@ printf '\n============================================================\n'
 printf ' gx_nexttrace-3net：广西三网 IPv4 / IPv6 双程检测\n'
 printf ' VPS IPv4：%s\n' "${VPS_IPV4:-获取失败}"
 printf ' VPS IPv6：%s\n' "${VPS_IPV6:-未检测到}"
+printf ' VPS 去程 TCP 端口：%s\n' "$VPS_TCP_PORT"
+printf ' 回程探针 TCP 端口：%s\n' "$TARGET_PORT"
 printf ' 测试时间：%s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
 printf ' 本次共执行 %s 项测试\n' "$TOTAL"
 printf '============================================================\n'
@@ -120,10 +119,10 @@ printf '============================================================\n'
 if [[ "$OUTBOUND4_COUNT" -eq 3 ]]; then
     for i in 0 1 2; do
         PROGRESS=$((PROGRESS + 1))
-        printf '\n[%d/%d] 正在检测去程：%s %s -> VPS IPv4\n' "$PROGRESS" "$TOTAL" "${OUT_NAMES[$i]}" "${OUT_ASNS[$i]}"
+        printf '\n[%d/%d] 正在检测去程：%s %s -> VPS IPv4（TCP SYN/%s）\n' "$PROGRESS" "$TOTAL" "${OUT_NAMES[$i]}" "${OUT_ASNS[$i]}" "$VPS_TCP_PORT"
         printf '       目标地址：%s\n' "$VPS_IPV4"
         printf '       探测来源：Globalping %s\n' "${OUT_ASNS[$i]}"
-        OUT4_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace "$VPS_IPV4" --from "${OUT_ASNS[$i]}" 2>&1)
+        OUT4_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace --tcp --port "$VPS_TCP_PORT" --from "${OUT_ASNS[$i]}" "$VPS_IPV4" 2>&1)
         OUT4_CODES[$i]=$?
         if [[ "${OUT4_CODES[$i]}" -eq 0 ]]; then
             printf '[%d/%d] 完成：%s 去程 IPv4\n' "$PROGRESS" "$TOTAL" "${OUT_NAMES[$i]}"
@@ -144,10 +143,10 @@ fi
 if [[ "$OUTBOUND6_COUNT" -eq 3 ]]; then
     for i in 0 1 2; do
         PROGRESS=$((PROGRESS + 1))
-        printf '\n[%d/%d] 正在检测去程：%s %s -> VPS IPv6\n' "$PROGRESS" "$TOTAL" "${OUT_NAMES[$i]}" "${OUT_ASNS[$i]}"
+        printf '\n[%d/%d] 正在检测去程：%s %s -> VPS IPv6（TCP SYN/%s）\n' "$PROGRESS" "$TOTAL" "${OUT_NAMES[$i]}" "${OUT_ASNS[$i]}" "$VPS_TCP_PORT"
         printf '       目标地址：%s\n' "$VPS_IPV6"
         printf '       探测来源：Globalping %s\n' "${OUT_ASNS[$i]}"
-        OUT6_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace "$VPS_IPV6" --from "${OUT_ASNS[$i]}" 2>&1)
+        OUT6_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace --tcp --port "$VPS_TCP_PORT" --from "${OUT_ASNS[$i]}" "$VPS_IPV6" 2>&1)
         OUT6_CODES[$i]=$?
         if [[ "${OUT6_CODES[$i]}" -eq 0 ]]; then
             printf '[%d/%d] 完成：%s 去程 IPv6\n' "$PROGRESS" "$TOTAL" "${OUT_NAMES[$i]}"
@@ -168,7 +167,7 @@ for i in 0 1 2 3 4 5; do
     PROGRESS=$((PROGRESS + 1))
     fam="${FAMILIES[$i]}"
     printf '\n[%d/%d] 正在检测回程：%s（IPv%s）\n' "$PROGRESS" "$TOTAL" "${LABELS[$i]}" "$fam"
-    resolved=$(resolve_target "${TARGETS[$i]}" "$fam" "${TARGET_FALLBACKS[$i]}")
+    resolved=$(resolve_target "${TARGETS[$i]}" "$fam")
     RESOLVED_TARGETS[$i]="$resolved"
     if [[ -z "$resolved" ]]; then
         printf '       探针域名：%s\n' "${TARGETS[$i]}"
@@ -178,11 +177,11 @@ for i in 0 1 2 3 4 5; do
         continue
     fi
     printf '       测试目标 IP：%s\n' "$resolved"
-    printf '       探针域名：%s\n' "${TARGETS[$i]}"
+    printf '       探针域名：%s:%s\n' "${TARGETS[$i]}" "$TARGET_PORT"
     if [[ "$fam" == "6" ]]; then
-        RETURN_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -6 "$resolved" 2>&1)
+        RETURN_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -6 --tcp --port "$TARGET_PORT" "$resolved" 2>&1)
     else
-        RETURN_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -4 "$resolved" 2>&1)
+        RETURN_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -4 --tcp --port "$TARGET_PORT" "$resolved" 2>&1)
     fi
     RETURN_CODES[$i]=$?
     if [[ "${RETURN_CODES[$i]}" -eq 0 ]]; then
@@ -348,7 +347,7 @@ done
 # ============================================================
 printf '\n'
 printf '%s\n' '-------------------------------上游及回程线路检测-------------------------------'
-printf 'VPS IPv4：%s    VPS IPv6：%s\n\n' "${VPS_IPV4:-获取失败}" "${VPS_IPV6:-未检测到}"
+printf 'VPS IPv4：%s    VPS IPv6：%s    去程 TCP SYN/%s\n\n' "${VPS_IPV4:-获取失败}" "${VPS_IPV6:-未检测到}" "$VPS_TCP_PORT"
 
 for i in 0 1 2; do
     if [[ "$OUTBOUND4_COUNT" -eq 3 ]]; then
@@ -386,6 +385,8 @@ done
 
 printf '\n准确线路自行查看详细路由，本测试结果仅作参考。\n'
 printf '去程使用 Globalping ASN 探测点，探测点城市不保证位于广西或代表本地家庭宽带。\n'
+printf '回程目标为广西省级 Zstatic 探针，不代表南宁市某个具体机房或家庭宽带。\n'
+printf '去程 TCP SYN 需要 VPS_TCP_PORT 对公网开放；默认 443，可用 VPS_TCP_PORT=实际端口 覆盖。\n'
 printf '同一目标地址出现多个线路标签时，可能已越过汇聚层，后续标签不一定代表端到端承载线路。\n'
 
 # ============================================================
@@ -429,7 +430,7 @@ printf '\n%s\n' '--------------------------------三网回程路由检测-------
 for i in 0 1 2 3 4 5; do
     fam="${FAMILIES[$i]}"
     short_label="${LABELS[$i]%v[46]}"
-    printf '\n%s - ICMP v%s - traceroute to %s, 30 hops max\n' "$short_label" "$fam" "${RESOLVED_TARGETS[$i]:-${TARGETS[$i]}}"
+    printf '\n%s - TCP SYN/%s IPv%s - traceroute to %s, 30 hops max\n' "$short_label" "$TARGET_PORT" "$fam" "${RESOLVED_TARGETS[$i]:-${TARGETS[$i]}}"
     hops=$(format_hops "${RETURN_OUTPUTS[$i]}")
     if [[ -n "$hops" ]]; then
         printf '%s\n' "$hops"
@@ -440,4 +441,4 @@ for i in 0 1 2 3 4 5; do
 done
 
 printf '\n%s\n' '-------------------------------------------------------------------------------'
-printf '双程检测完成。没有生成日志文件。完成时间：%s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
+printf '双程 TCP SYN 检测完成。没有生成日志文件。完成时间：%s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
