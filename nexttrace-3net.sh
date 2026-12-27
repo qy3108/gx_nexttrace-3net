@@ -78,7 +78,7 @@ PROGRESS=0
 printf '\n============================================================\n'
 printf ' gx_nexttrace-3net：广西三网 IPv4 / IPv6 双程检测\n'
 printf ' VPS IPv4：%s\n' "${VPS_IPV4:-获取失败}"
-printf ' VPS IPv6：%s\n' "${VPS_IPV6:-未检测到}\n"
+printf ' VPS IPv6：%s\n' "${VPS_IPV6:-未检测到}"
 printf ' 测试时间：%s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
 printf ' 本次共执行 %s 项测试\n' "$TOTAL"
 printf '============================================================\n'
