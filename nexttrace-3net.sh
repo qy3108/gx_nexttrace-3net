@@ -46,22 +46,55 @@ OUT6_CODES=()
 LABELS=(
     "广西南宁电信v4"
     "广西南宁移动v4"
-    "广西梧州联通v4"
-    "广西梧州移动v6"
-    "广西梧州联通v6"
+    "广西南宁联通v4"
+    "广西南宁移动v6"
+    "广西南宁联通v6"
     "广西南宁电信v6"
 )
+# FindPing 南宁三网探针域名：运行时解析实际 IP，探针地址可由服务方维护更新。
 TARGETS=(
-    "124.226.211.129"
-    "111.12.17.93"
-    "182.90.12.1"
-    "2409:8a5c:5230:7eb4::1"
-    "2408:825c:5020:a535::1"
-    "240e:105:26:460:3000::2"
+    "cn-gx-ct-v4.ip.findping.net"
+    "cn-gx-cm-v4.ip.findping.net"
+    "cn-gx-cu-v4.ip.findping.net"
+    "cn-gx-cm-v6.ip.findping.net"
+    "cn-gx-cu-v6.ip.findping.net"
+    "cn-gx-ct-v6.ip.findping.net"
 )
 FAMILIES=(4 4 4 6 6 6)
+# 域名解析失败时，回退至公开列出的广西运营商 DNS；移动 IPv6 暂无已核实的静态 DNS 地址。
+TARGET_FALLBACKS=(
+    "202.103.224.68"
+    "211.138.245.180"
+    "221.7.136.68"
+    ""
+    "2408:8001:4000:9000:221:7:128:68"
+    "240e:9:0:100:202:103:224:68"
+)
+RESOLVED_TARGETS=()
 RETURN_OUTPUTS=()
 RETURN_CODES=()
+
+resolve_target() {
+    local host="$1" family="$2" fallback="$3" resolved=""
+    if command -v getent >/dev/null 2>&1; then
+        if [[ "$family" == "6" ]]; then
+            resolved=$(getent ahostsv6 "$host" 2>/dev/null | awk 'NR==1 {print $1; exit}')
+        else
+            resolved=$(getent ahostsv4 "$host" 2>/dev/null | awk 'NR==1 {print $1; exit}')
+        fi
+    fi
+    if [[ -z "$resolved" && -n "$fallback" ]]; then
+        resolved="$fallback"
+        printf '[DNS回退] %s 解析失败，使用广西运营商 DNS 地址 %s\n' "$host" "$resolved" >&2
+    fi
+    printf '%s' "$resolved"
+}
+
+print_raw_trace() {
+    local raw="$1"
+    printf '  [原始输出：当前格式未识别为标准跳点，以下保留 NextTrace 响应供排查]\n'
+    printf '%s\n' "$raw" | sed -e '/MapTrace URL:/d' -e '/Trace Stopped:/d'
+}
 
 # 总次数：3/6 次去程（取决于 VPS 是否有 IPv6）+ 6 次回程
 OUTBOUND4_COUNT=0
@@ -90,7 +123,7 @@ if [[ "$OUTBOUND4_COUNT" -eq 3 ]]; then
         printf '\n[%d/%d] 正在检测去程：%s %s -> VPS IPv4\n' "$PROGRESS" "$TOTAL" "${OUT_NAMES[$i]}" "${OUT_ASNS[$i]}"
         printf '       目标地址：%s\n' "$VPS_IPV4"
         printf '       探测来源：Globalping %s\n' "${OUT_ASNS[$i]}"
-        OUT4_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -4 "$VPS_IPV4" --from "${OUT_ASNS[$i]}" 2>&1)
+        OUT4_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace "$VPS_IPV4" --from "${OUT_ASNS[$i]}" 2>&1)
         OUT4_CODES[$i]=$?
         if [[ "${OUT4_CODES[$i]}" -eq 0 ]]; then
             printf '[%d/%d] 完成：%s 去程 IPv4\n' "$PROGRESS" "$TOTAL" "${OUT_NAMES[$i]}"
@@ -114,7 +147,7 @@ if [[ "$OUTBOUND6_COUNT" -eq 3 ]]; then
         printf '\n[%d/%d] 正在检测去程：%s %s -> VPS IPv6\n' "$PROGRESS" "$TOTAL" "${OUT_NAMES[$i]}" "${OUT_ASNS[$i]}"
         printf '       目标地址：%s\n' "$VPS_IPV6"
         printf '       探测来源：Globalping %s\n' "${OUT_ASNS[$i]}"
-        OUT6_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -6 "$VPS_IPV6" --from "${OUT_ASNS[$i]}" 2>&1)
+        OUT6_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace "$VPS_IPV6" --from "${OUT_ASNS[$i]}" 2>&1)
         OUT6_CODES[$i]=$?
         if [[ "${OUT6_CODES[$i]}" -eq 0 ]]; then
             printf '[%d/%d] 完成：%s 去程 IPv6\n' "$PROGRESS" "$TOTAL" "${OUT_NAMES[$i]}"
@@ -135,11 +168,21 @@ for i in 0 1 2 3 4 5; do
     PROGRESS=$((PROGRESS + 1))
     fam="${FAMILIES[$i]}"
     printf '\n[%d/%d] 正在检测回程：%s（IPv%s）\n' "$PROGRESS" "$TOTAL" "${LABELS[$i]}" "$fam"
-    printf '       目标地址：%s\n' "${TARGETS[$i]}"
+    resolved=$(resolve_target "${TARGETS[$i]}" "$fam" "${TARGET_FALLBACKS[$i]}")
+    RESOLVED_TARGETS[$i]="$resolved"
+    if [[ -z "$resolved" ]]; then
+        printf '       探针域名：%s\n' "${TARGETS[$i]}"
+        printf '       [ERROR] 域名解析失败，且没有已核实的备用 IP；跳过本项。\n'
+        RETURN_OUTPUTS[$i]="目标解析失败：${TARGETS[$i]}"
+        RETURN_CODES[$i]=2
+        continue
+    fi
+    printf '       测试目标 IP：%s\n' "$resolved"
+    printf '       探针域名：%s\n' "${TARGETS[$i]}"
     if [[ "$fam" == "6" ]]; then
-        RETURN_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -6 "${TARGETS[$i]}" 2>&1)
+        RETURN_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -6 "$resolved" 2>&1)
     else
-        RETURN_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -4 "${TARGETS[$i]}" 2>&1)
+        RETURN_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -4 "$resolved" 2>&1)
     fi
     RETURN_CODES[$i]=$?
     if [[ "${RETURN_CODES[$i]}" -eq 0 ]]; then
@@ -336,7 +379,7 @@ fi
 printf '\n'
 for i in 0 1 2 3 4 5; do
     tags=$(classify_route "${RETURN_OUTPUTS[$i]}")
-    printf '回程%-18s %-40s ' "${LABELS[$i]}" "${TARGETS[$i]}"
+    printf '回程%-18s %-40s ' "${LABELS[$i]}" "${RESOLVED_TARGETS[$i]:-${TARGETS[$i]}}"
     print_tags "$tags"
     printf '\n'
 done
@@ -357,7 +400,7 @@ if [[ "$OUTBOUND4_COUNT" -eq 3 ]]; then
         probe=$(extract_probe "${OUT4_OUTPUTS[$i]}")
         [[ -n "$probe" ]] && printf '探测点：%s\n' "$probe"
         hops=$(format_hops "${OUT4_OUTPUTS[$i]}")
-        if [[ -n "$hops" ]]; then printf '%s\n' "$hops"; else printf '[没有获取到有效路由跳点]\n'; fi
+        if [[ -n "$hops" ]]; then printf '%s\n' "$hops"; else print_raw_trace "${OUT4_OUTPUTS[$i]}"; fi
         [[ "${OUT4_CODES[$i]}" -ne 0 ]] && printf '[NextTrace 退出代码：%s]\n' "${OUT4_CODES[$i]}"
     done
 else
@@ -370,7 +413,7 @@ if [[ "$OUTBOUND6_COUNT" -eq 3 ]]; then
         probe=$(extract_probe "${OUT6_OUTPUTS[$i]}")
         [[ -n "$probe" ]] && printf '探测点：%s\n' "$probe"
         hops=$(format_hops "${OUT6_OUTPUTS[$i]}")
-        if [[ -n "$hops" ]]; then printf '%s\n' "$hops"; else printf '[没有获取到有效路由跳点]\n'; fi
+        if [[ -n "$hops" ]]; then printf '%s\n' "$hops"; else print_raw_trace "${OUT6_OUTPUTS[$i]}"; fi
         [[ "${OUT6_CODES[$i]}" -ne 0 ]] && printf '[NextTrace 退出代码：%s]\n' "${OUT6_CODES[$i]}"
     done
 else
@@ -386,13 +429,12 @@ printf '\n%s\n' '--------------------------------三网回程路由检测-------
 for i in 0 1 2 3 4 5; do
     fam="${FAMILIES[$i]}"
     short_label="${LABELS[$i]%v[46]}"
-    printf '\n%s - ICMP v%s - traceroute to %s, 30 hops max\n' "$short_label" "$fam" "${TARGETS[$i]}"
+    printf '\n%s - ICMP v%s - traceroute to %s, 30 hops max\n' "$short_label" "$fam" "${RESOLVED_TARGETS[$i]:-${TARGETS[$i]}}"
     hops=$(format_hops "${RETURN_OUTPUTS[$i]}")
     if [[ -n "$hops" ]]; then
         printf '%s\n' "$hops"
     else
-        printf '[没有获取到有效路由跳点]\n'
-        printf '%s\n' "${RETURN_OUTPUTS[$i]}" | grep -E 'Error|error|failed|Failed|timeout|Timeout' | head -n 5
+        print_raw_trace "${RETURN_OUTPUTS[$i]}"
     fi
     [[ "${RETURN_CODES[$i]}" -ne 0 ]] && printf '[NextTrace 退出代码：%s]\n' "${RETURN_CODES[$i]}"
 done
