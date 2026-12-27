@@ -52,7 +52,7 @@ curl -fL --retry 3 --retry-delay 2 -o /tmp/nexttrace-3net.sh 'https://raw.github
 若 VPS 实际对公网开放的不是 443，例如开放的是 10085，可这样运行：
 
 ```bash
-VPS_TCP_PORT=10085 curl -fL --retry 3 --retry-delay 2 -o /tmp/nexttrace-3net.sh 'https://raw.githubusercontent.com/qy3108/gx_nexttrace-3net/main/nexttrace-3net.sh?v=20261227r2' && bash /tmp/nexttrace-3net.sh
+curl -fL --retry 3 --retry-delay 2 -o /tmp/nexttrace-3net.sh 'https://raw.githubusercontent.com/qy3108/gx_nexttrace-3net/main/nexttrace-3net.sh?v=20261227r2' && VPS_TCP_PORT=10085 bash /tmp/nexttrace-3net.sh
 ```
 
 也可保存到本地后运行：
