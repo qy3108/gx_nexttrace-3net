@@ -29,13 +29,17 @@
 
 脚本运行时按地址族解析域名，解析失败时该项标记为失败并继续后续测试；不会用未经核实的 DNS IP 替代目标。
 
-## 环境要求
+## 环境要求与自动安装
 
 - Linux VPS，使用 Bash。
-- 安装 NextTrace Full 版本，并确保 `nexttrace --help` 中有 `--from` 参数。
+- 首次运行时，如果没有安装 NextTrace Full，脚本会自动安装；如果检测到版本缺少 `--from`、`--tcp` 或 `--port`，也会尝试安装/更新 Full 版。
+- Debian / Ubuntu 等 APT 系统使用 NextTrace 官方 APT 源安装 `nexttrace`；其他 Linux 系统尝试使用 NextTrace 官方 Full 一键安装程序。
+- 自动安装需要 `root` 权限；非 root 用户需要配置 `sudo`。
 - 去程 IPv4 需要 VPS 有可用公网 IPv4；去程 IPv6 需要 VPS 有可用公网 IPv6。
 - 去程 TCP 目标端口必须是 VPS 对公网开放、能对 TCP SYN 作出响应的监听端口。
 - 常见系统命令：`curl`、`getent`、`awk`、`grep`、`sed`、`tr`。
+
+自动安装使用 NextTrace 官方提供的安装渠道：APT 系统使用 `apt.nxtrace.org`，其他 Linux 系统使用 `https://nxtrace.org/nt`。安装的是 Full 版本，不是缺少 Globalping 功能的 Tiny 版本。
 
 ## 一键运行
 
