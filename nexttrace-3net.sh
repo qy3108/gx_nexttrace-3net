@@ -9,10 +9,14 @@ export LC_ALL=C
 set +e
 
 # ---------- NextTrace 检查与自动安装 ----------
+SCRIPT_VERSION="2026.12.27-r2"
+printf '[INFO] gx_nexttrace-3net 脚本版本：%s\n' "$SCRIPT_VERSION"
+
 ensure_nexttrace() {
     local help_text=""
     local need_install=0
     local sudo_cmd=()
+    local apt_ok=0
 
     if ! command -v nexttrace >/dev/null 2>&1; then
         need_install=1
@@ -20,7 +24,7 @@ ensure_nexttrace() {
         help_text=$(nexttrace --help 2>&1 || true)
         # 本脚本需要 Full 版的 Globalping、TCP SYN 与端口参数。
         if [[ "$help_text" != *"--from"* || "$help_text" != *"--tcp"* || "$help_text" != *"--port"* ]]; then
-            echo "[INFO] 当前 nexttrace 版本缺少脚本所需参数，准备安装/更新 NextTrace Full 版。"
+            echo "[INFO] 当前 nexttrace 缺少脚本所需参数，准备安装/更新 NextTrace Full 版。"
             need_install=1
         fi
     fi
@@ -45,41 +49,53 @@ ensure_nexttrace() {
         fi
     fi
 
+    # Debian / Ubuntu 优先使用官方 APT 源。若 APT 源或软件包安装失败，
+    # 自动回退到 NextTrace 官方 Full 一键安装器，避免只报错退出。
     if command -v apt-get >/dev/null 2>&1; then
-        echo "[INFO] 检测到 APT 系统，使用 NextTrace 官方 APT 源安装 Full 版。"
-        if ! (set -o pipefail; curl -fsSL https://apt.nxtrace.org/setup-apt.sh | "${sudo_cmd[@]}" bash); then
-            echo "[ERROR] NextTrace 官方 APT 源配置失败，请检查 VPS 到 apt.nxtrace.org 的网络连接。"
-            return 1
+        echo "[INFO] 检测到 APT 系统，尝试使用 NextTrace 官方 APT 源安装 Full 版。"
+        if (set -o pipefail; curl -fsSL --retry 2 --retry-delay 2 https://apt.nxtrace.org/setup-apt.sh | "${sudo_cmd[@]}" bash); then
+            if "${sudo_cmd[@]}" apt-get update && "${sudo_cmd[@]}" apt-get install -y nexttrace; then
+                apt_ok=1
+            else
+                echo "[WARN] 官方 APT 安装未完成，改用官方 Full 一键安装器重试。"
+            fi
+        else
+            echo "[WARN] 官方 APT 源配置失败，改用官方 Full 一键安装器重试。"
         fi
-        if ! "${sudo_cmd[@]}" apt-get update; then
-            echo "[ERROR] APT 更新失败，NextTrace 暂时无法安装。"
-            return 1
-        fi
-        if ! "${sudo_cmd[@]}" apt-get install -y nexttrace; then
-            echo "[ERROR] 安装 nexttrace 软件包失败。"
-            return 1
-        fi
-    else
-        echo "[INFO] 未检测到 APT，改用 NextTrace 官方 Linux 一键安装程序（Full 版）。"
-        if ! (set -o pipefail; curl -fsSL https://nxtrace.org/nt | "${sudo_cmd[@]}" bash); then
-            echo "[ERROR] NextTrace 官方安装程序执行失败。"
+    fi
+
+    if [[ "$apt_ok" -ne 1 ]]; then
+        echo "[INFO] 正在调用 NextTrace 官方 Full 安装程序。"
+        if ! (set -o pipefail; curl -fsSL --retry 2 --retry-delay 2 https://nxtrace.org/nt | "${sudo_cmd[@]}" bash); then
+            echo "[ERROR] NextTrace 官方 Full 安装程序执行失败，请检查 VPS 网络/DNS。"
             return 1
         fi
     fi
 
+    # 新安装的可执行文件可能刚加入 PATH；刷新 Bash 命令缓存。
+    hash -r
+    for candidate in /usr/local/bin/nexttrace /usr/bin/nexttrace /usr/local/sbin/nexttrace "$HOME/.local/bin/nexttrace"; do
+        if [[ -x "$candidate" ]]; then
+            export PATH="$(dirname "$candidate"):$PATH"
+            break
+        fi
+    done
+
     if ! command -v nexttrace >/dev/null 2>&1; then
         echo "[ERROR] 安装流程结束，但仍未找到 nexttrace 命令。"
+        echo "       请检查安装器输出以及 /usr/local/bin、/usr/bin 中是否存在 nexttrace。"
         return 1
     fi
 
     help_text=$(nexttrace --help 2>&1 || true)
     if [[ "$help_text" != *"--from"* || "$help_text" != *"--tcp"* || "$help_text" != *"--port"* ]]; then
-        echo "[ERROR] 当前安装结果不包含脚本需要的 Full 版参数（--from/--tcp/--port）。"
-        echo "       请检查 NextTrace 安装源或版本，再重新运行脚本。"
+        echo "[ERROR] 安装后检测到的 NextTrace 不包含脚本需要的 Full 版参数（--from/--tcp/--port）。"
+        echo "       请检查安装器输出，确认安装的不是 nexttrace-tiny。"
         return 1
     fi
 
-    echo "[INFO] NextTrace Full 安装/检查成功。"
+    echo "[INFO] NextTrace Full 安装/检查成功：$(command -v nexttrace)"
+    nexttrace --version 2>&1 | head -n 1 || true
     return 0
 }
 
