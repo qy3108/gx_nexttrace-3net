@@ -77,8 +77,8 @@ PROGRESS=0
 
 printf '\n============================================================\n'
 printf ' gx_nexttrace-3net：广西三网 IPv4 / IPv6 双程检测\n'
-printf ' VPS IPv4：%s\n' "\${VPS_IPV4:-获取失败}"
-printf ' VPS IPv6：%s\n' "\${VPS_IPV6:-未检测到}\n"
+printf ' VPS IPv4：%s\n' "${VPS_IPV4:-获取失败}"
+printf ' VPS IPv6：%s\n' "${VPS_IPV6:-未检测到}\n"
 printf ' 测试时间：%s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
 printf ' 本次共执行 %s 项测试\n' "$TOTAL"
 printf '============================================================\n'
@@ -87,15 +87,15 @@ printf '============================================================\n'
 if [[ "$OUTBOUND4_COUNT" -eq 3 ]]; then
     for i in 0 1 2; do
         PROGRESS=$((PROGRESS + 1))
-        printf '\n[%d/%d] 正在检测去程：%s %s -> VPS IPv4\n' "$PROGRESS" "$TOTAL" "\${OUT_NAMES[$i]}" "\${OUT_ASNS[$i]}"
+        printf '\n[%d/%d] 正在检测去程：%s %s -> VPS IPv4\n' "$PROGRESS" "$TOTAL" "${OUT_NAMES[$i]}" "${OUT_ASNS[$i]}"
         printf '       目标地址：%s\n' "$VPS_IPV4"
-        printf '       探测来源：Globalping %s\n' "\${OUT_ASNS[$i]}"
-        OUT4_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -4 "$VPS_IPV4" --from "\${OUT_ASNS[$i]}" 2>&1)
+        printf '       探测来源：Globalping %s\n' "${OUT_ASNS[$i]}"
+        OUT4_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -4 "$VPS_IPV4" --from "${OUT_ASNS[$i]}" 2>&1)
         OUT4_CODES[$i]=$?
-        if [[ "\${OUT4_CODES[$i]}" -eq 0 ]]; then
-            printf '[%d/%d] 完成：%s 去程 IPv4\n' "$PROGRESS" "$TOTAL" "\${OUT_NAMES[$i]}"
+        if [[ "${OUT4_CODES[$i]}" -eq 0 ]]; then
+            printf '[%d/%d] 完成：%s 去程 IPv4\n' "$PROGRESS" "$TOTAL" "${OUT_NAMES[$i]}"
         else
-            printf '[%d/%d] 有异常（退出代码 %s）：%s 去程 IPv4，继续下一项。\n' "$PROGRESS" "$TOTAL" "\${OUT4_CODES[$i]}" "\${OUT_NAMES[$i]}"
+            printf '[%d/%d] 有异常（退出代码 %s）：%s 去程 IPv4，继续下一项。\n' "$PROGRESS" "$TOTAL" "${OUT4_CODES[$i]}" "${OUT_NAMES[$i]}"
         fi
     done
 else
@@ -111,15 +111,15 @@ fi
 if [[ "$OUTBOUND6_COUNT" -eq 3 ]]; then
     for i in 0 1 2; do
         PROGRESS=$((PROGRESS + 1))
-        printf '\n[%d/%d] 正在检测去程：%s %s -> VPS IPv6\n' "$PROGRESS" "$TOTAL" "\${OUT_NAMES[$i]}" "\${OUT_ASNS[$i]}"
+        printf '\n[%d/%d] 正在检测去程：%s %s -> VPS IPv6\n' "$PROGRESS" "$TOTAL" "${OUT_NAMES[$i]}" "${OUT_ASNS[$i]}"
         printf '       目标地址：%s\n' "$VPS_IPV6"
-        printf '       探测来源：Globalping %s\n' "\${OUT_ASNS[$i]}"
-        OUT6_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -6 "$VPS_IPV6" --from "\${OUT_ASNS[$i]}" 2>&1)
+        printf '       探测来源：Globalping %s\n' "${OUT_ASNS[$i]}"
+        OUT6_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -6 "$VPS_IPV6" --from "${OUT_ASNS[$i]}" 2>&1)
         OUT6_CODES[$i]=$?
-        if [[ "\${OUT6_CODES[$i]}" -eq 0 ]]; then
-            printf '[%d/%d] 完成：%s 去程 IPv6\n' "$PROGRESS" "$TOTAL" "\${OUT_NAMES[$i]}"
+        if [[ "${OUT6_CODES[$i]}" -eq 0 ]]; then
+            printf '[%d/%d] 完成：%s 去程 IPv6\n' "$PROGRESS" "$TOTAL" "${OUT_NAMES[$i]}"
         else
-            printf '[%d/%d] 有异常（退出代码 %s）：%s 去程 IPv6，继续下一项。\n' "$PROGRESS" "$TOTAL" "\${OUT6_CODES[$i]}" "\${OUT_NAMES[$i]}"
+            printf '[%d/%d] 有异常（退出代码 %s）：%s 去程 IPv6，继续下一项。\n' "$PROGRESS" "$TOTAL" "${OUT6_CODES[$i]}" "${OUT_NAMES[$i]}"
         fi
     done
 else
@@ -133,19 +133,19 @@ fi
 # ---------- 回程：VPS -> 六个指定目标 ----------
 for i in 0 1 2 3 4 5; do
     PROGRESS=$((PROGRESS + 1))
-    fam="\${FAMILIES[$i]}"
-    printf '\n[%d/%d] 正在检测回程：%s（IPv%s）\n' "$PROGRESS" "$TOTAL" "\${LABELS[$i]}" "$fam"
-    printf '       目标地址：%s\n' "\${TARGETS[$i]}"
+    fam="${FAMILIES[$i]}"
+    printf '\n[%d/%d] 正在检测回程：%s（IPv%s）\n' "$PROGRESS" "$TOTAL" "${LABELS[$i]}" "$fam"
+    printf '       目标地址：%s\n' "${TARGETS[$i]}"
     if [[ "$fam" == "6" ]]; then
-        RETURN_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -6 "\${TARGETS[$i]}" 2>&1)
+        RETURN_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -6 "${TARGETS[$i]}" 2>&1)
     else
-        RETURN_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -4 "\${TARGETS[$i]}" 2>&1)
+        RETURN_OUTPUTS[$i]=$(NO_COLOR=1 TERM=dumb nexttrace -4 "${TARGETS[$i]}" 2>&1)
     fi
     RETURN_CODES[$i]=$?
-    if [[ "\${RETURN_CODES[$i]}" -eq 0 ]]; then
-        printf '[%d/%d] 完成：%s 回程\n' "$PROGRESS" "$TOTAL" "\${LABELS[$i]}"
+    if [[ "${RETURN_CODES[$i]}" -eq 0 ]]; then
+        printf '[%d/%d] 完成：%s 回程\n' "$PROGRESS" "$TOTAL" "${LABELS[$i]}"
     else
-        printf '[%d/%d] 有异常（退出代码 %s）：%s，继续下一项。\n' "$PROGRESS" "$TOTAL" "\${RETURN_CODES[$i]}" "\${LABELS[$i]}"
+        printf '[%d/%d] 有异常（退出代码 %s）：%s，继续下一项。\n' "$PROGRESS" "$TOTAL" "${RETURN_CODES[$i]}" "${LABELS[$i]}"
     fi
 done
 
@@ -295,7 +295,7 @@ format_hops() {
 
 # ---------- 取 NextTrace API 行 ----------
 API_LINE=""
-for raw in "\${OUT4_OUTPUTS[@]}" "\${OUT6_OUTPUTS[@]}" "\${RETURN_OUTPUTS[@]}"; do
+for raw in "${OUT4_OUTPUTS[@]}" "${OUT6_OUTPUTS[@]}" "${RETURN_OUTPUTS[@]}"; do
     API_LINE=$(printf '%s\n' "$raw" | grep -m1 '\[NextTrace API\]' || true)
     [[ -n "$API_LINE" ]] && break
 done
@@ -305,26 +305,26 @@ done
 # ============================================================
 printf '\n'
 printf '%s\n' '-------------------------------上游及回程线路检测-------------------------------'
-printf 'VPS IPv4：%s    VPS IPv6：%s\n\n' "\${VPS_IPV4:-获取失败}" "\${VPS_IPV6:-未检测到}"
+printf 'VPS IPv4：%s    VPS IPv6：%s\n\n' "${VPS_IPV4:-获取失败}" "${VPS_IPV6:-未检测到}"
 
 for i in 0 1 2; do
     if [[ "$OUTBOUND4_COUNT" -eq 3 ]]; then
-        tags=$(classify_route "\${OUT4_OUTPUTS[$i]}")
-        probe=$(extract_probe "\${OUT4_OUTPUTS[$i]}")
-        printf '去程%-4s %-7s -> VPS IPv4  ' "\${OUT_NAMES[$i]}" "\${OUT_ASNS[$i]}"
+        tags=$(classify_route "${OUT4_OUTPUTS[$i]}")
+        probe=$(extract_probe "${OUT4_OUTPUTS[$i]}")
+        printf '去程%-4s %-7s -> VPS IPv4  ' "${OUT_NAMES[$i]}" "${OUT_ASNS[$i]}"
         [[ -n "$probe" ]] && printf '[探测点：%s]  ' "$probe"
         print_tags "$tags"
         printf '\n'
     else
-        printf '去程%-4s -> VPS IPv4  未执行（Globalping 或 VPS IPv4 不可用）\n' "\${OUT_NAMES[$i]}"
+        printf '去程%-4s -> VPS IPv4  未执行（Globalping 或 VPS IPv4 不可用）\n' "${OUT_NAMES[$i]}"
     fi
 done
 
 if [[ "$OUTBOUND6_COUNT" -eq 3 ]]; then
     for i in 0 1 2; do
-        tags=$(classify_route "\${OUT6_OUTPUTS[$i]}")
-        probe=$(extract_probe "\${OUT6_OUTPUTS[$i]}")
-        printf '去程%-4s %-7s -> VPS IPv6  ' "\${OUT_NAMES[$i]}" "\${OUT_ASNS[$i]}"
+        tags=$(classify_route "${OUT6_OUTPUTS[$i]}")
+        probe=$(extract_probe "${OUT6_OUTPUTS[$i]}")
+        printf '去程%-4s %-7s -> VPS IPv6  ' "${OUT_NAMES[$i]}" "${OUT_ASNS[$i]}"
         [[ -n "$probe" ]] && printf '[探测点：%s]  ' "$probe"
         print_tags "$tags"
         printf '\n'
@@ -335,8 +335,8 @@ fi
 
 printf '\n'
 for i in 0 1 2 3 4 5; do
-    tags=$(classify_route "\${RETURN_OUTPUTS[$i]}")
-    printf '回程%-18s %-40s ' "\${LABELS[$i]}" "\${TARGETS[$i]}"
+    tags=$(classify_route "${RETURN_OUTPUTS[$i]}")
+    printf '回程%-18s %-40s ' "${LABELS[$i]}" "${TARGETS[$i]}"
     print_tags "$tags"
     printf '\n'
 done
@@ -353,12 +353,12 @@ printf '\n%s\n' '--------------------------------三网去程路由检测-------
 
 if [[ "$OUTBOUND4_COUNT" -eq 3 ]]; then
     for i in 0 1 2; do
-        printf '\n%s 去程 IPv4 - Globalping %s -> VPS %s\n' "\${OUT_NAMES[$i]}" "\${OUT_ASNS[$i]}" "$VPS_IPV4"
-        probe=$(extract_probe "\${OUT4_OUTPUTS[$i]}")
+        printf '\n%s 去程 IPv4 - Globalping %s -> VPS %s\n' "${OUT_NAMES[$i]}" "${OUT_ASNS[$i]}" "$VPS_IPV4"
+        probe=$(extract_probe "${OUT4_OUTPUTS[$i]}")
         [[ -n "$probe" ]] && printf '探测点：%s\n' "$probe"
-        hops=$(format_hops "\${OUT4_OUTPUTS[$i]}")
+        hops=$(format_hops "${OUT4_OUTPUTS[$i]}")
         if [[ -n "$hops" ]]; then printf '%s\n' "$hops"; else printf '[没有获取到有效路由跳点]\n'; fi
-        [[ "\${OUT4_CODES[$i]}" -ne 0 ]] && printf '[NextTrace 退出代码：%s]\n' "\${OUT4_CODES[$i]}"
+        [[ "${OUT4_CODES[$i]}" -ne 0 ]] && printf '[NextTrace 退出代码：%s]\n' "${OUT4_CODES[$i]}"
     done
 else
     printf '去程 IPv4 未执行：NextTrace 需支持 --from，且 VPS 必须有可用公网 IPv4。\n'
@@ -366,12 +366,12 @@ fi
 
 if [[ "$OUTBOUND6_COUNT" -eq 3 ]]; then
     for i in 0 1 2; do
-        printf '\n%s 去程 IPv6 - Globalping %s -> VPS %s\n' "\${OUT_NAMES[$i]}" "\${OUT_ASNS[$i]}" "$VPS_IPV6"
-        probe=$(extract_probe "\${OUT6_OUTPUTS[$i]}")
+        printf '\n%s 去程 IPv6 - Globalping %s -> VPS %s\n' "${OUT_NAMES[$i]}" "${OUT_ASNS[$i]}" "$VPS_IPV6"
+        probe=$(extract_probe "${OUT6_OUTPUTS[$i]}")
         [[ -n "$probe" ]] && printf '探测点：%s\n' "$probe"
-        hops=$(format_hops "\${OUT6_OUTPUTS[$i]}")
+        hops=$(format_hops "${OUT6_OUTPUTS[$i]}")
         if [[ -n "$hops" ]]; then printf '%s\n' "$hops"; else printf '[没有获取到有效路由跳点]\n'; fi
-        [[ "\${OUT6_CODES[$i]}" -ne 0 ]] && printf '[NextTrace 退出代码：%s]\n' "\${OUT6_CODES[$i]}"
+        [[ "${OUT6_CODES[$i]}" -ne 0 ]] && printf '[NextTrace 退出代码：%s]\n' "${OUT6_CODES[$i]}"
     done
 else
     printf '\n去程 IPv6 未执行：VPS 未检测到公网 IPv6，或 Globalping 不可用。\n'
@@ -384,17 +384,17 @@ printf '\n%s\n' '--------------------------------三网回程路由检测-------
 [[ -n "$API_LINE" ]] && printf '%s\n' "$API_LINE"
 
 for i in 0 1 2 3 4 5; do
-    fam="\${FAMILIES[$i]}"
-    short_label="\${LABELS[$i]%v[46]}"
-    printf '\n%s - ICMP v%s - traceroute to %s, 30 hops max\n' "$short_label" "$fam" "\${TARGETS[$i]}"
-    hops=$(format_hops "\${RETURN_OUTPUTS[$i]}")
+    fam="${FAMILIES[$i]}"
+    short_label="${LABELS[$i]%v[46]}"
+    printf '\n%s - ICMP v%s - traceroute to %s, 30 hops max\n' "$short_label" "$fam" "${TARGETS[$i]}"
+    hops=$(format_hops "${RETURN_OUTPUTS[$i]}")
     if [[ -n "$hops" ]]; then
         printf '%s\n' "$hops"
     else
         printf '[没有获取到有效路由跳点]\n'
-        printf '%s\n' "\${RETURN_OUTPUTS[$i]}" | grep -E 'Error|error|failed|Failed|timeout|Timeout' | head -n 5
+        printf '%s\n' "${RETURN_OUTPUTS[$i]}" | grep -E 'Error|error|failed|Failed|timeout|Timeout' | head -n 5
     fi
-    [[ "\${RETURN_CODES[$i]}" -ne 0 ]] && printf '[NextTrace 退出代码：%s]\n' "\${RETURN_CODES[$i]}"
+    [[ "${RETURN_CODES[$i]}" -ne 0 ]] && printf '[NextTrace 退出代码：%s]\n' "${RETURN_CODES[$i]}"
 done
 
 printf '\n%s\n' '-------------------------------------------------------------------------------'
